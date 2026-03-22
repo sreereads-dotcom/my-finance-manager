@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<meta name="theme-color" content="#0d0d10"/>
+<meta name="description" content="Track monthly dues, savings and expenses with income tally"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="My Finances"/>
+<title>My Finance Tracker</title>
+
+<link rel="manifest" href="manifest.json"/>
+
+<!-- Inline manifest as fallback via JS -->
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    // register inline SW
+    const swCode = `
+      const CACHE='myfin-v1';
+      const ASSETS=['/'];
+      self.addEventListener('install', e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll([]))); });
+      self.addEventListener('fetch', e=>{ e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request))); });
+    `;
+    const blob = new Blob([swCode],{type:'application/javascript'});
+    navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(()=>{});
+  });
+}
+// Inject manifest dynamically so PWA works from a single HTML file
+(function(){
+  const manifest = {
+    name: "My Finance Tracker",
+    short_name: "My Finances",
+    description: "Track monthly dues, savings and expenses with income tally",
+    start_url: ".",
+    display: "standalone",
+    background_color: "#0d0d10",
+    theme_color: "#0d0d10",
+    orientation: "portrait",
+    icons: [
+      { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%230d0d10'/%3E%3Ctext x='256' y='340' text-anchor='middle' font-size='280' font-family='sans-serif' fill='%231fd97a'%3E₹%3C/text%3E%3C/svg%3E", sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+    ]
+  };
+  const blob = new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'});
+  const link = document.createElement('link');
+  link.rel='manifest'; link.href=URL.createObjectURL(blob);
+  document.head.appendChild(link);
+})();
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#0d0d10;--surf:#17171c;--surf2:#1f1f26;--surf3:#26262f;
+  --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.12);
+  --text:#efefef;--muted:#777;--dim:#444;
+  --green:#1fd97a;--green-bg:rgba(31,217,122,.1);--green-border:rgba(31,217,122,.2);
+  --amber:#f5a623;--amber-bg:rgba(245,166,35,.1);--amber-border:rgba(245,166,35,.2);
+  --red:#f05050;--red-bg:rgba(240,80,80,.1);--red-border:rgba(240,80,80,.2);
+  --blue:#5b9cf6;--blue-bg:rgba(91,156,246,.1);--blue-border:rgba(91,156,246,.2);
+  --purple:#a78bfa;--purple-bg:rgba(167,139,250,.1);
+  --teal:#2dd4bf;--teal-bg:rgba(45,212,191,.1);
+  --r:12px;--rs:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;overscroll-behavior:none}
+.app{display:flex;flex-direction:column;min-height:100vh}
+.header{background:var(--surf);border-bottom:1px solid var(--border);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200}
+.logo{font-size:17px;font-weight:600;letter-spacing:-.3px}
+.month-row{display:flex;align-items:center;gap:7px}
+select.msel{background:var(--surf2);border:1px solid var(--border2);color:var(--text);border-radius:var(--rs);padding:6px 10px;font-size:13px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer}
+.btn-sm{background:var(--surf2);border:1px solid var(--border2);color:var(--muted);border-radius:var(--rs);padding:6px 10px;font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer}
+.btn-sm:active{opacity:.7}
+.page{flex:1;padding:14px 16px 90px;overflow-y:auto}
+.tally{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.tally-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px}
+.tally-row:last-child{margin-bottom:0}
+.tally-label{color:var(--muted)}
+.tally-val{font-family:'DM Mono',monospace;font-weight:500;font-size:14px}
+.tally-divider{border:none;border-top:1px solid var(--border);margin:8px 0}
+.tally-balance{font-size:16px;font-weight:600;font-family:'DM Mono',monospace}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.sc{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:11px 12px}
+.sc-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
+.sc-val{font-size:17px;font-weight:600;font-family:'DM Mono',monospace;letter-spacing:-.5px}
+.sec-header{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px}
+.sec-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.sec-total{font-size:13px;font-weight:600;font-family:'DM Mono',monospace}
+.income-card{background:var(--surf);border:1px solid var(--green-border);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.income-item{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)}
+.income-item:last-child{border-bottom:none}
+.ii-name{flex:1;font-size:13px;font-weight:500}
+.ii-in{background:var(--surf2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;font-family:'DM Mono',monospace;width:110px;text-align:right}
+.ii-in:focus{outline:none;border-color:var(--green)}
+.ii-del{background:none;border:none;color:var(--dim);font-size:17px;cursor:pointer;padding:0 2px;line-height:1}
+.ii-del:active{color:var(--red)}
+.income-add-row{display:flex;gap:8px;margin-top:10px}
+.income-add-row input{flex:1;background:var(--surf2);border:1px solid var(--border2);color:var(--text);border-radius:var(--rs);padding:8px 10px;font-size:13px;font-family:'DM Sans',sans-serif}
+.income-add-row input:focus{outline:none;border-color:var(--green)}
+.income-add-btn{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);border-radius:var(--rs);padding:8px 12px;font-size:13px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.group{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);margin-bottom:8px;overflow:hidden}
+.group.savings-grp{border-color:var(--blue-border)}
+.group.expense-grp{border-color:rgba(240,80,80,.15)}
+.group-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;cursor:pointer;user-select:none}
+.ghl{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.g-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.g-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-type{font-size:10px;padding:2px 7px;border-radius:99px;font-weight:600;letter-spacing:.04em;flex-shrink:0}
+.gt-save{background:var(--blue-bg);color:var(--blue)}
+.gt-exp{background:var(--red-bg);color:var(--red)}
+.g-badge{font-size:11px;padding:2px 8px;border-radius:99px;font-weight:500;flex-shrink:0}
+.bd{background:var(--green-bg);color:var(--green)}
+.bp{background:var(--amber-bg);color:var(--amber)}
+.bm{background:var(--blue-bg);color:var(--blue)}
+.bo{background:var(--red-bg);color:var(--red)}
+.ghr{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.g-total{font-size:14px;font-weight:600;font-family:'DM Mono',monospace}
+.arr{font-size:9px;color:var(--dim);transition:transform .2s}
+.arr.open{transform:rotate(180deg)}
+.due-item{border-top:1px solid var(--border);padding:11px 14px;display:flex;align-items:center;gap:8px}
+.due-item.is-done{opacity:.55}
+.di-info{flex:1;min-width:0}
+.di-name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di-note{font-size:11px;color:var(--muted);margin-top:2px}
+.di-amt{background:var(--surf2);border:1px solid var(--border2);color:var(--text);border-radius:var(--rs);padding:7px 8px;font-size:13px;font-family:'DM Mono',monospace;width:88px;text-align:right}
+.di-amt:focus{outline:none;border-color:var(--blue)}
+.sbtn{border:none;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.sbtn:active{opacity:.7}
+.sp{background:var(--amber-bg);color:var(--amber)}
+.sd{background:var(--green-bg);color:var(--green)}
+.so{background:var(--red-bg);color:var(--red)}
+.xbtn{background:none;border:none;color:var(--dim);font-size:17px;cursor:pointer;padding:0 2px;line-height:1;flex-shrink:0}
+.xbtn:active{color:var(--red)}
+.form-card{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.form-title{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}
+.field{margin-bottom:10px}
+.field label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;font-weight:500;letter-spacing:.02em}
+.field input,.field select{width:100%;background:var(--surf2);border:1px solid var(--border2);color:var(--text);border-radius:var(--rs);padding:10px 12px;font-size:14px;font-family:'DM Sans',sans-serif}
+.field input:focus,.field select:focus{outline:none;border-color:var(--blue)}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.add-main-btn{width:100%;background:var(--blue);color:#fff;border:none;border-radius:var(--rs);padding:13px;font-size:15px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;margin-top:4px}
+.add-main-btn:active{opacity:.85}
+.ana-card{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:10px}
+.ana-title{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px}
+.pb-row{margin-bottom:12px}
+.pb-labels{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px}
+.pb-labels span:first-child{color:var(--text);font-weight:500}
+.pb-bg{height:6px;border-radius:99px;background:var(--surf2);overflow:hidden}
+.pb-fill{height:100%;border-radius:99px;transition:width .5s}
+.ins-item{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);align-items:flex-start}
+.ins-item:last-child{border-bottom:none;padding-bottom:0}
+.ins-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.ins-body .ins-text{font-size:13px;font-weight:500;line-height:1.4}
+.ins-body .ins-sub{font-size:11px;color:var(--muted);margin-top:3px}
+.bnav{position:fixed;bottom:0;left:0;right:0;background:var(--surf);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:200}
+.bn{flex:1;display:flex;flex-direction:column;align-items:center;padding:10px 4px 8px;cursor:pointer;color:var(--muted);font-size:10px;font-weight:500;gap:3px;transition:color .15s;border:none;background:none;font-family:'DM Sans',sans-serif}
+.bn.active{color:var(--blue)}
+.bn svg{width:22px;height:22px}
+.act-row{display:flex;gap:8px;margin-bottom:12px}
+.act-btn{flex:1;background:var(--surf2);border:1px solid var(--border2);color:var(--muted);border-radius:var(--rs);padding:9px 6px;font-size:12px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer;text-align:center}
+.act-btn:active{opacity:.7}
+.act-btn.g{background:var(--green-bg);border-color:var(--green-border);color:var(--green)}
+@media(min-width:500px){.summary{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="header">
+  <div class="logo">My Finances</div>
+  <div class="month-row">
+    <select class="msel" id="month-sel" onchange="switchMonth()"></select>
+    <button class="btn-sm" onclick="newMonth()">+ Month</button>
+  </div>
+</div>
+<div class="page" id="page"></div>
+<div class="bnav">
+  <button class="bn active" id="bn-overview" onclick="showTab('overview')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+    Overview
+  </button>
+  <button class="bn" id="bn-dues" onclick="showTab('dues')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="12" y2="16"/></svg>
+    Dues
+  </button>
+  <button class="bn" id="bn-add" onclick="showTab('add')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+    Add
+  </button>
+  <button class="bn" id="bn-analysis" onclick="showTab('analysis')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    Analysis
+  </button>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+let _uid=200;
+const uid=()=>++_uid;
+const GROUPS=[
+  {name:'Rent',type:'expense',color:'#a78bfa'},
+  {name:'Loan / EMI',type:'savings',color:'#5b9cf6'},
+  {name:'KSFE',type:'savings',color:'#2dd4bf'},
+  {name:'Credit Card',type:'expense',color:'#f472b6'},
+  {name:'Investment',type:'savings',color:'#22c97a'},
+  {name:'RD / Personal',type:'savings',color:'#60a5fa'},
+  {name:'Other',type:'expense',color:'#6b7280'},
+];
+const GMAP={};GROUPS.forEach(g=>GMAP[g.name]=g);
+function mkApr(){
+  return{
+    income:[{id:uid(),name:'Salary',amt:0}],
+    dues:[
+      {id:uid(),name:'Rent (main)',amt:13000,group:'Rent',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'Rent (2nd)',amt:6750,group:'Rent',note:'5750+1000',recur:'monthly',status:'pending'},
+      {id:uid(),name:'SBI Loan',amt:34800,group:'Loan / EMI',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'KSFE 1',amt:6400,group:'KSFE',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'KSFE 2',amt:13812,group:'KSFE',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'KSFE 3',amt:7983,group:'KSFE',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'School Van',amt:2000,group:'Other',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'SIP',amt:10000,group:'Investment',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'Prabeena RD',amt:1000,group:'RD / Personal',note:'RD payment',recur:'monthly',status:'pending'},
+      {id:uid(),name:'Ranganswami RD',amt:1000,group:'RD / Personal',note:'RD payment',recur:'monthly',status:'pending'},
+      {id:uid(),name:'SBI Credit Card',amt:7254,group:'Credit Card',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'AU Credit Card',amt:359,group:'Credit Card',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'ICICI Card 1',amt:3355,group:'Credit Card',note:'',recur:'monthly',status:'pending'},
+      {id:uid(),name:'ICICI Card 2',amt:0,group:'Credit Card',note:'Update amount',recur:'monthly',status:'pending'},
+      {id:uid(),name:'Achan',amt:3000,group:'Other',note:'',recur:'monthly',status:'done'},
+      {id:uid(),name:'Amma',amt:2500,group:'Other',note:'',recur:'monthly',status:'done'},
+      {id:uid(),name:'GVR',amt:3000,group:'Other',note:'',recur:'monthly',status:'done'},
+    ]
+  };
+}
+function loadState(){
+  try{const s=localStorage.getItem('myfin_v5');if(s)return JSON.parse(s);}catch(e){}
+  return{months:{'Apr 2026':mkApr()},cur:'Apr 2026',tab:'overview',collapsed:{}};
+}
+function save(){try{localStorage.setItem('myfin_v5',JSON.stringify(state));}catch(e){}}
+let state=loadState();
+let charts={};
+const month=()=>state.months[state.cur];
+const dues=()=>month().dues||[];
+const income=()=>month().income||[];
+function rebuildSel(){
+  const sel=document.getElementById('month-sel');
+  sel.innerHTML=Object.keys(state.months).map(m=>`<option value="${m}"${m===state.cur?' selected':''}>${m}</option>`).join('');
+}
+function switchMonth(){state.cur=document.getElementById('month-sel').value;save();render();}
+function newMonth(){
+  const MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const[mon,yr]=state.cur.split(' ');
+  let ni=MONS.indexOf(mon)+1,ny=parseInt(yr);
+  if(ni>11){ni=0;ny++;}
+  const key=MONS[ni]+' '+ny;
+  if(state.months[key]){alert(key+' already exists.');return;}
+  state.months={[key]:{income:income().map(i=>({...i,id:uid()})),dues:dues().filter(d=>d.recur==='monthly').map(d=>({...d,id:uid(),status:'pending'}))}, ...state.months};
+  state.cur=key;save();rebuildSel();render();
+}
+function calcs(){
+  const inc=income().reduce((s,i)=>s+i.amt,0);
+  const all=dues();
+  const savG=GROUPS.filter(g=>g.type==='savings').map(g=>g.name);
+  const expG=GROUPS.filter(g=>g.type==='expense').map(g=>g.name);
+  const savTotal=all.filter(d=>savG.includes(d.group)).reduce((s,d)=>s+d.amt,0);
+  const expTotal=all.filter(d=>expG.includes(d.group)).reduce((s,d)=>s+d.amt,0);
+  const balance=inc-savTotal-expTotal;
+  const paidAmt=all.filter(d=>d.status==='done').reduce((s,d)=>s+d.amt,0);
+  const pendAmt=all.filter(d=>d.status==='pending').reduce((s,d)=>s+d.amt,0);
+  const overAmt=all.filter(d=>d.status==='overdue').reduce((s,d)=>s+d.amt,0);
+  return{inc,savTotal,expTotal,balance,paidAmt,pendAmt,overAmt,total:savTotal+expTotal};
+}
+function updateIncome(id,val){const item=income().find(i=>i.id===id);if(item){item.amt=parseFloat(val)||0;save();renderTally();}}
+function addIncome(){
+  const name=document.getElementById('inc-name').value.trim();
+  const amt=parseFloat(document.getElementById('inc-amt').value)||0;
+  if(!name){alert('Enter income source name.');return;}
+  income().push({id:uid(),name,amt});
+  document.getElementById('inc-name').value='';
+  document.getElementById('inc-amt').value='';
+  save();render();
+}
+function delIncome(id){month().income=income().filter(i=>i.id!==id);save();render();}
+function cycleStatus(id){
+  const d=dues().find(x=>x.id===id);if(!d)return;
+  const o=['pending','done','overdue'];
+  d.status=o[(o.indexOf(d.status)+1)%3];
+  save();renderTally();renderDuesPage();
+}
+function updateAmt(id,val){const d=dues().find(x=>x.id===id);if(d){d.amt=parseFloat(val)||0;save();renderTally();}}
+function delDue(id){if(!confirm('Delete this item?'))return;month().dues=dues().filter(d=>d.id!==id);save();render();}
+function markAllDone(){dues().forEach(d=>d.status='done');save();render();}
+function resetMonth(){if(!confirm('Reset all dues to Pending?'))return;dues().forEach(d=>d.status='pending');save();render();}
+function addDue(){
+  const name=document.getElementById('a-name').value.trim();
+  const amt=parseFloat(document.getElementById('a-amt').value)||0;
+  const group=document.getElementById('a-grp').value;
+  const note=document.getElementById('a-note').value.trim();
+  const recur=document.getElementById('a-recur').value;
+  if(!name){alert('Enter a name.');return;}
+  dues().push({id:uid(),name,amt,group,note,recur,status:'pending'});
+  document.getElementById('a-name').value='';
+  document.getElementById('a-amt').value='';
+  document.getElementById('a-note').value='';
+  save();showTab('dues');
+}
+function toggleGroup(g){state.collapsed[g]=!state.collapsed[g];save();renderDuesPage();}
+function renderTally(){
+  const el=document.getElementById('tally-block');if(!el)return;
+  const c=calcs();
+  const balColor=c.balance>=0?'var(--green)':c.balance>-5000?'var(--amber)':'var(--red)';
+  el.innerHTML=`
+    <div class="tally-row"><span class="tally-label">Total income</span><span class="tally-val" style="color:var(--green)">${fmt(c.inc)}</span></div>
+    <div class="tally-row"><span class="tally-label">Total savings</span><span class="tally-val" style="color:var(--blue)">${fmt(c.savTotal)}</span></div>
+    <div class="tally-row"><span class="tally-label">Total expenses</span><span class="tally-val" style="color:var(--red)">${fmt(c.expTotal)}</span></div>
+    <hr class="tally-divider"/>
+    <div class="tally-row"><span style="font-weight:600;font-size:14px">Balance after all dues</span><span class="tally-balance" style="color:${balColor}">${fmt(c.balance)}</span></div>
+    <div class="tally-row" style="margin-top:6px"><span class="tally-label">Paid so far</span><span class="tally-val" style="color:var(--green)">${fmt(c.paidAmt)}</span></div>
+    <div class="tally-row"><span class="tally-label">Still pending</span><span class="tally-val" style="color:var(--amber)">${fmt(c.pendAmt)}</span></div>`;
+}
+function incomeSection(){
+  const items=income();
+  const total=items.reduce((s,i)=>s+i.amt,0);
+  return`<div class="income-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <span style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Income</span>
+      <span style="font-family:'DM Mono',monospace;font-weight:600;color:var(--green)">${fmt(total)}</span>
+    </div>
+    <div>${items.map(i=>`<div class="income-item">
+      <span class="ii-name">${i.name}</span>
+      <input class="ii-in" type="number" value="${i.amt}" onchange="updateIncome(${i.id},this.value)"/>
+      <button class="ii-del" onclick="delIncome(${i.id})">×</button>
+    </div>`).join('')}</div>
+    <div class="income-add-row" style="margin-top:10px">
+      <input type="text" id="inc-name" placeholder="Source (e.g. Salary, Bonus)"/>
+      <input type="number" id="inc-amt" placeholder="₹" style="width:90px"/>
+      <button class="income-add-btn" onclick="addIncome()">+ Add</button>
+    </div>
+  </div>`;
+}
+function groupBlock(gname,items){
+  const g=GMAP[gname]||{color:'#888',type:'expense'};
+  const total=items.reduce((s,d)=>s+d.amt,0);
+  const doneAll=items.every(d=>d.status==='done');
+  const hasOver=items.some(d=>d.status==='overdue');
+  const noneD=items.every(d=>d.status!=='done');
+  const badgeCls=hasOver?'bo':doneAll?'bd':noneD?'bp':'bm';
+  const badgeTxt=hasOver?'overdue':doneAll?'all paid':noneD?'pending':'partial';
+  const typeTag=g.type==='savings'?'<span class="g-type gt-save">SAVINGS</span>':'<span class="g-type gt-exp">EXPENSE</span>';
+  const coll=state.collapsed[gname];
+  let rows='';
+  if(!coll){rows=items.map(d=>{
+    const sc=d.status==='done'?'sd':d.status==='overdue'?'so':'sp';
+    const st=d.status==='done'?'Paid':d.status==='overdue'?'Overdue':'Pending';
+    return`<div class="due-item${d.status==='done'?' is-done':''}">
+      <div class="di-info"><div class="di-name">${d.name}</div>${d.note?`<div class="di-note">${d.note}</div>`:''}</div>
+      <input class="di-amt" type="number" value="${d.amt}" onchange="updateAmt(${d.id},this.value)"/>
+      <button class="sbtn ${sc}" onclick="cycleStatus(${d.id})">${st}</button>
+      <button class="xbtn" onclick="delDue(${d.id})">×</button>
+    </div>`;
+  }).join('');}
+  return`<div class="group ${g.type==='savings'?'savings-grp':'expense-grp'}">
+    <div class="group-head" onclick="toggleGroup('${gname}')">
+      <div class="ghl"><div class="g-dot" style="background:${g.color}"></div><span class="g-name">${gname}</span>${typeTag}<span class="g-badge ${badgeCls}">${badgeTxt}</span></div>
+      <div class="ghr"><span class="g-total">${fmt(total)}</span><span class="arr${coll?'':' open'}">▲</span></div>
+    </div>${rows}
+  </div>`;
+}
+function renderOverview(){
+  const c=calcs();
+  const all=dues();
+  const pct=all.length>0?Math.round(all.filter(d=>d.status==='done').length/all.length*100):0;
+  const savPct=c.inc>0?Math.round(c.savTotal/c.inc*100):0;
+  const expPct=c.inc>0?Math.round(c.expTotal/c.inc*100):0;
+  document.getElementById('page').innerHTML=`<div>
+    ${incomeSection()}
+    <div class="tally" id="tally-block"></div>
+    <div class="sec-header"><span class="sec-title">This month</span></div>
+    <div class="summary" style="margin-bottom:12px">
+      <div class="sc"><div class="sc-label">Savings</div><div class="sc-val" style="color:var(--blue)">${fmt(c.savTotal)}</div></div>
+      <div class="sc"><div class="sc-label">Expenses</div><div class="sc-val" style="color:var(--red)">${fmt(c.expTotal)}</div></div>
+      <div class="sc"><div class="sc-label">Balance</div><div class="sc-val" style="color:${c.balance>=0?'var(--green)':'var(--red)'}">${fmt(c.balance)}</div></div>
+    </div>
+    <div class="ana-card">
+      <div class="ana-title">Income allocation</div>
+      <div class="pb-row"><div class="pb-labels"><span>Savings</span><span>${savPct}% · ${fmt(c.savTotal)}</span></div><div class="pb-bg"><div class="pb-fill" style="width:${Math.min(savPct,100)}%;background:var(--blue)"></div></div></div>
+      <div class="pb-row" style="margin-bottom:0"><div class="pb-labels"><span>Expenses</span><span>${expPct}% · ${fmt(c.expTotal)}</span></div><div class="pb-bg"><div class="pb-fill" style="width:${Math.min(expPct,100)}%;background:var(--red)"></div></div></div>
+    </div>
+    <div class="ana-card">
+      <div class="ana-title">Payment progress</div>
+      <div class="pb-row" style="margin-bottom:0"><div class="pb-labels"><span>${pct}% paid</span><span>${all.filter(d=>d.status==='done').length}/${all.length} · ${fmt(c.paidAmt)}</span></div><div class="pb-bg"><div class="pb-fill" style="width:${pct}%;background:${pct===100?'var(--green)':pct>50?'var(--amber)':'var(--red)'}"></div></div></div>
+    </div>
+    <div class="act-row">
+      <button class="act-btn g" onclick="markAllDone()">✓ Mark all paid</button>
+      <button class="act-btn" onclick="resetMonth()">↺ Reset</button>
+    </div>
+  </div>`;
+  renderTally();
+}
+function renderDuesPage(){
+  const all=dues();
+  const byG={};GROUPS.forEach(g=>byG[g.name]=[]);
+  all.forEach(d=>{if(!byG[d.group])byG[d.group]=[];byG[d.group].push(d);});
+  const savGroups=GROUPS.filter(g=>g.type==='savings');
+  const expGroups=GROUPS.filter(g=>g.type==='expense');
+  const savTotal=savGroups.reduce((s,g)=>s+(byG[g.name]||[]).reduce((ss,d)=>ss+d.amt,0),0);
+  const expTotal=expGroups.reduce((s,g)=>s+(byG[g.name]||[]).reduce((ss,d)=>ss+d.amt,0),0);
+  let html='<div>';
+  html+=`<div class="sec-header"><span class="sec-title" style="color:var(--blue)">Savings & Investments</span><span class="sec-total" style="color:var(--blue)">${fmt(savTotal)}</span></div>`;
+  savGroups.forEach(g=>{if((byG[g.name]||[]).length)html+=groupBlock(g.name,byG[g.name]);});
+  html+=`<div class="sec-header"><span class="sec-title" style="color:var(--red)">Expenses</span><span class="sec-total" style="color:var(--red)">${fmt(expTotal)}</span></div>`;
+  expGroups.forEach(g=>{if((byG[g.name]||[]).length)html+=groupBlock(g.name,byG[g.name]);});
+  html+='</div>';
+  document.getElementById('page').innerHTML=html;
+}
+function renderAdd(){
+  document.getElementById('page').innerHTML=`<div>
+    <div class="form-card">
+      <div class="form-title">Add due item</div>
+      <div class="field"><label>Name</label><input type="text" id="a-name" placeholder="e.g. KSFE 4, New loan"/></div>
+      <div class="field-row">
+        <div class="field"><label>Amount ₹</label><input type="number" id="a-amt" placeholder="0"/></div>
+        <div class="field"><label>Group</label><select id="a-grp">${GROUPS.map(g=>`<option value="${g.name}">${g.name} (${g.type})</option>`).join('')}</select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Note (optional)</label><input type="text" id="a-note" placeholder="e.g. 5750+1000"/></div>
+        <div class="field"><label>Repeat</label><select id="a-recur"><option value="monthly">Monthly</option><option value="once">One-time</option></select></div>
+      </div>
+      <button class="add-main-btn" onclick="addDue()">Add Item</button>
+    </div>
+    <div class="form-card">
+      <div class="form-title">Recurring items (${dues().filter(d=>d.recur==='monthly').length})</div>
+      ${dues().filter(d=>d.recur==='monthly').map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px"><div><span style="font-weight:500">${d.name}</span><span style="color:var(--muted);font-size:11px;margin-left:6px">${d.group}</span></div><span style="font-family:'DM Mono',monospace;font-size:12px">${fmt(d.amt)}</span></div>`).join('')}
+    </div>
+  </div>`;
+}
+function renderAnalysis(){
+  const all=dues();const c=calcs();
+  const byG={};GROUPS.forEach(g=>byG[g.name]=[]);
+  all.forEach(d=>{if(!byG[d.group])byG[d.group]=[];byG[d.group].push(d);});
+  let barsHtml='';
+  GROUPS.forEach(g=>{
+    const items=byG[g.name]||[];if(!items.length)return;
+    const n=items.length,done=items.filter(d=>d.status==='done').length;
+    const pct=Math.round(done/n*100);
+    const tAmt=items.reduce((s,d)=>s+d.amt,0);
+    const col=pct===100?'#1fd97a':pct>0?'#f5a623':'#f05050';
+    const typeLabel=`<span style="font-size:10px;padding:1px 5px;border-radius:4px;margin-left:5px;background:${g.type==='savings'?'var(--blue-bg)':'var(--red-bg)'};color:${g.type==='savings'?'var(--blue)':'var(--red)'}">${g.type}</span>`;
+    barsHtml+=`<div class="pb-row"><div class="pb-labels"><span>${g.name}${typeLabel}</span><span>${done}/${n} · ${fmt(tAmt)}</span></div><div class="pb-bg"><div class="pb-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
+  });
+  const savPct=c.inc>0?Math.round(c.savTotal/c.inc*100):0;
+  const expPct=c.inc>0?Math.round(c.expTotal/c.inc*100):0;
+  const balPct=Math.max(0,100-savPct-expPct);
+  const ins=[];
+  const pct=all.length>0?Math.round(all.filter(d=>d.status==='done').length/all.length*100):0;
+  ins.push(pct===100?{col:'#1fd97a',t:'All dues cleared!',s:'Excellent financial discipline this month.'}:{col:pct>=50?'#f5a623':'#f05050',t:`${pct}% dues paid`,s:`${fmt(c.paidAmt)} paid · ${fmt(c.pendAmt)} pending`});
+  if(c.inc>0){
+    ins.push({col:'#5b9cf6',t:`${savPct}% of income to savings`,s:`${fmt(c.savTotal)} — Loans, KSFE, SIP, RDs`});
+    ins.push({col:'#f05050',t:`${expPct}% of income to expenses`,s:`${fmt(c.expTotal)} — Rent, Credit cards, Others`});
+    if(c.balance>=0)ins.push({col:'#1fd97a',t:`${fmt(c.balance)} left after all dues`,s:'Positive balance — good financial health.'});
+    else ins.push({col:'#f05050',t:`Shortfall of ${fmt(Math.abs(c.balance))}`,s:'Total dues exceed your income. Review expenses.'});
+  }else{ins.push({col:'#f5a623',t:'Income not set',s:'Go to Overview and enter your monthly income.'});}
+  const overdue=all.filter(d=>d.status==='overdue');
+  if(overdue.length)ins.push({col:'#f05050',t:`${overdue.length} overdue: ${overdue.map(d=>d.name).join(', ')}`,s:'Pay immediately to avoid penalties.'});
+  const topP=[...all].filter(d=>d.status!=='done').sort((a,b)=>b.amt-a.amt)[0];
+  if(topP)ins.push({col:'#a78bfa',t:`Largest pending: ${topP.name}`,s:`${fmt(topP.amt)} — ${topP.group}`});
+  const zero=all.filter(d=>d.amt===0&&d.status!=='done');
+  if(zero.length)ins.push({col:'#f5a623',t:`${zero.length} item(s) with ₹0`,s:zero.map(d=>d.name).join(', ')+' — update when bill arrives.'});
+
+  document.getElementById('page').innerHTML=`<div>
+    <div class="ana-card"><div class="ana-title">Payment progress by group</div>${barsHtml}</div>
+    <div class="ana-card">
+      <div class="ana-title">Income split</div>
+      <div style="position:relative;width:100%;height:220px"><canvas id="split-chart"></canvas></div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)">
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:2px;background:#5b9cf6;display:inline-block"></span>Savings ${savPct}%</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:2px;background:#f05050;display:inline-block"></span>Expenses ${expPct}%</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:2px;background:#1fd97a;display:inline-block"></span>Balance ${balPct}%</span>
+      </div>
+    </div>
+    <div class="ana-card">
+      <div class="ana-title">Where money goes</div>
+      <div style="position:relative;width:100%;height:260px"><canvas id="bar-chart"></canvas></div>
+    </div>
+    <div class="ana-card"><div class="ana-title">Insights</div>${ins.map(i=>`<div class="ins-item"><div class="ins-dot" style="background:${i.col}"></div><div class="ins-body"><div class="ins-text">${i.t}</div><div class="ins-sub">${i.s}</div></div></div>`).join('')}</div>
+  </div>`;
+
+  Object.values(charts).forEach(ch=>{try{ch.destroy();}catch(e){}});charts={};
+  charts.split=new Chart(document.getElementById('split-chart'),{type:'doughnut',data:{labels:['Savings','Expenses','Balance'],datasets:[{data:[c.savTotal,c.expTotal,Math.max(0,c.balance)],backgroundColor:['#5b9cf6','#f05050','#1fd97a'],borderWidth:0,hoverOffset:4}]},options:{responsive:true,maintainAspectRatio:false,cutout:'70%',plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>' '+fmt(ctx.raw)}}}}});
+  const barLabels=[],barSav=[],barExp=[];
+  GROUPS.forEach(g=>{const items=byG[g.name]||[];if(!items.length)return;const amt=items.reduce((s,d)=>s+d.amt,0);barLabels.push(g.name.replace(' / ',' /\n'));barSav.push(g.type==='savings'?amt:0);barExp.push(g.type==='expense'?amt:0);});
+  charts.bar=new Chart(document.getElementById('bar-chart'),{type:'bar',data:{labels:barLabels,datasets:[{label:'Savings',data:barSav,backgroundColor:'#5b9cf6',borderRadius:4,borderSkipped:false},{label:'Expenses',data:barExp,backgroundColor:'#f05050',borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},scales:{x:{stacked:false,grid:{display:false},ticks:{color:'#666',font:{size:10},autoSkip:false,maxRotation:35}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#666',font:{size:10},callback:v=>'₹'+Math.round(v/1000)+'k'}}}}});
+}
+function showTab(t){
+  state.tab=t;save();
+  ['overview','dues','add','analysis'].forEach(id=>{const el=document.getElementById('bn-'+id);if(el)el.classList.toggle('active',id===t);});
+  if(t==='overview')renderOverview();
+  if(t==='dues')renderDuesPage();
+  if(t==='add')renderAdd();
+  if(t==='analysis')renderAnalysis();
+}
+function render(){showTab(state.tab);}
+rebuildSel();render();
+</script>
+</body>
+</html>
